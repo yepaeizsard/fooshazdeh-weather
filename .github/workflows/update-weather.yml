@@ -1,0 +1,45 @@
+name: Update Fushazdeh weather data
+
+# Refreshes weather.js every 15 minutes so the Fushazdeh Telegram Mini App
+# always has fresh data. The app loads weather.js with a <script> tag via
+# jsDelivr, because direct fetch() to weather APIs is blocked inside
+# Telegram's webview on the owner's phone (proven 2026-12-18).
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-weather
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch weather data
+        run: python3 fetch_weather.py
+
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add weather.js
+          if git diff --cached --quiet; then
+            echo "No change in weather.js"
+          else
+            git commit -m "weather data update"
+            git push
+          fi
+
+      - name: Purge jsDelivr cache
+        if: success()
+        continue-on-error: true
+        run: |
+          curl -s "https://purge.jsdelivr.net/gh/${{ github.repository }}@main/weather.js" || true
